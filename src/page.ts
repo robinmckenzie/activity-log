@@ -74,7 +74,8 @@ a{color:inherit}
 .visit{max-width:640px;margin:0 0 20px;padding:12px 16px;background:#fff;border:1px solid #d0d7de;border-radius:8px;font-size:15px}
 .visit h3{font-size:15px;margin:0}.visit p{margin:0 0 8px;color:#57606a;font-size:13px}
 .visit ol{list-style:none;margin:0;padding:0}.visit li{display:flex;gap:12px;padding:2px 0;overflow-wrap:anywhere}
-.visit time{color:#57606a;font-variant-numeric:tabular-nums}
+.visit time{flex:none;color:#57606a;font-variant-numeric:tabular-nums}
+@media(max-width:700px){body{margin:16px}section{width:auto;overflow-x:auto}.bar,th{position:static}}
 `;
 
 function escapeHtml(text: unknown) {
@@ -205,7 +206,7 @@ export function renderActivity(all: ActivityEvent[], options: PageOptions): stri
   const title = `${escapeHtml(app)} activity`;
   const out = [
     "<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=robots content=noindex>",
-    "<meta name=viewport content='width=device-width'>",
+    "<meta name=viewport content='width=device-width,initial-scale=1'>",
     `<title>${title}</title><style>${CSS}</style></head><body>`,
     `<h1>${title} (${escapeHtml(env)})</h1>`,
     story(visitsOf(all, kinds), me),

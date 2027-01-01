@@ -258,6 +258,17 @@ export function createActivityClient(options: ClientOptions = {}) {
       return draft;
     };
     addEventListener(
+      "focusin",
+      (e) => {
+        // The page has put something else in the box since.
+        const box = textBox(e.target);
+        if (box && drafts.get(box)?.last !== box.value) {
+          drafts.set(box, { last: box.value, typing: false, tried: [] });
+        }
+      },
+      { capture: true },
+    );
+    addEventListener(
       "input",
       (e) => {
         const box = textBox(e.target);
@@ -276,8 +287,10 @@ export function createActivityClient(options: ClientOptions = {}) {
       (e) => {
         const box = textBox(e.target);
         if (!box) return;
-        const tried = draftOf(box).tried.filter((text) => text !== box.value);
-        drafts.set(box, { last: box.value, typing: false, tried: [] });
+        const draft = draftOf(box);
+        const tried = draft.tried.filter((text) => text !== box.value);
+        // Still typed text, so coming back to change it is a correction.
+        drafts.set(box, { last: box.value, typing: draft.typing, tried: [] });
         queue("typed", { target: name(box), text: box.value, tried: tried.slice(-3) });
       },
       { capture: true },

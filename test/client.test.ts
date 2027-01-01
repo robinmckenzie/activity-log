@@ -94,6 +94,15 @@ describe("the sender", () => {
       expect(typedAfter(["2", "20"], box)).toEqual([{ text: "20", tried: [] }]);
     });
 
+    it("comes with what was sent before, when the box is changed again", () => {
+      const box = { tagName: "INPUT", type: "text" };
+      typedAfter(["2", "20"], box);
+      post.mockClear();
+      // The first page's watcher hears these too, and sends first.
+      const [again] = typedAfter(["2", "", "2", "20", "200"], box);
+      expect(again).toEqual({ text: "200", tried: ["20"] });
+    });
+
     it("is never sent from a password box", () => {
       expect(typedAfter(["secret"], { tagName: "INPUT", type: "password" })).toEqual([]);
     });
