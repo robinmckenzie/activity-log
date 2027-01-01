@@ -1,7 +1,8 @@
 # activity-log
 
 A small private activity log for Vercel sites built with Vite: who used the site and what they did,
-kept in Upstash Redis and shown on a page only you can open.
+kept in Upstash Redis and shown on a page only you can open. The page starts with the story of each
+visit, in a few short lines, with every event in a table below.
 
 Kept for each event: what happened, an anonymous browser id (a random value in a cookie), country
 and region from Vercel, whether the browser is a phone, and the page's version. No IP addresses;
@@ -11,7 +12,7 @@ recorded and the site works as before.
 ## Install
 
 ```bash
-npm install github:robinmckenzie/activity-log#v0.1.0
+npm install github:robinmckenzie/activity-log#v0.2.0
 ```
 
 ## Use
@@ -29,6 +30,8 @@ export const log = createActivityLog({
       label: "Saved",
       parse: (body) => (typeof body.count === "number" ? { count: body.count } : undefined),
       describe: (event) => `${event.count} saved`,
+      // Successive events as one sentence of the visit's story.
+      story: (run) => `Saved ${run.reduce((sum, event) => sum + Number(event.count), 0)} things`,
     },
   },
 });
@@ -57,13 +60,14 @@ In the page:
 import { createActivityClient } from "@robinmckenzie/activity-log/client";
 
 export const activity = createActivityClient();
-activity.watch(); // page errors, clicks, key presses, scrolls
+activity.watch(); // page errors, clicks, key presses, what was typed, scrolls
 activity.pageView();
 activity.report("saved", { count: 2 });
 ```
 
 **Check what `watch()` sends.** By default it names a click after the element's labels and visible
 text. If those can hold anything private, give `createActivityClient` your own `describe`.
+It sends what is typed in every text box except a password box.
 
 `vercel.json`:
 

@@ -179,7 +179,8 @@ export function createActivityLog(config) {
         if (!allowed(url))
             return notFound();
         const verbose = url.searchParams.get("verbose") === "1";
-        const html = renderActivity(await readEvents(verbose), {
+        // The story needs what was typed, which is verbose.
+        const html = renderActivity(await readEvents(true), {
             app: config.app,
             env: environment(),
             kinds,
