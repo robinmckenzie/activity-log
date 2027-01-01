@@ -4,8 +4,8 @@
 export const VISIT_GAP_MS = 30 * 60 * 1000;
 /** Typing belongs to the next step within this long, such as saving the form it was typed in. */
 const STEP_MS = 5 * 60 * 1000;
-/** Typing is sent later than the step it belongs to, so it may seem to come just after it. */
-const LATE_MS = 3000;
+/** Typing is sent after the step it belongs to, so the nearest step this close may be before it. */
+const NEAR_MS = 3000;
 const time = (event) => Date.parse(event.ts);
 const quoted = (text) => (/^[\d.,]+$/.test(String(text)) ? String(text) : `"${text}"`);
 const triedIn = (event) => (Array.isArray(event.tried) ? event.tried : []);
@@ -46,6 +46,14 @@ function unused(event) {
         return tried && `Typed ${tried} in ${field}, then cleared it`;
     return `Typed ${quoted(event.text)} in ${field}${tried && `, after ${tried}`}`;
 }
+/** The step that typing led to: the nearest, if one is very close, or else the next. */
+function stepFor(typed, done) {
+    const gap = (event) => time(event) - time(typed);
+    const [nearest] = [...done].sort((a, b) => Math.abs(gap(a)) - Math.abs(gap(b)));
+    if (nearest && Math.abs(gap(nearest)) <= NEAR_MS)
+        return nearest;
+    return done.find((event) => gap(event) >= 0 && gap(event) <= STEP_MS);
+}
 function tell(events, kinds) {
     const steps = [];
     const stepOf = new Map();
@@ -63,10 +71,9 @@ function tell(events, kinds) {
     const lines = [];
     const done = [...stepOf.keys()].filter((event) => event.level !== "error");
     for (const event of events.filter(({ type }) => type === "typed")) {
-        const after = time(event);
-        const next = done.find((each) => time(each) >= after - LATE_MS);
+        const next = stepFor(event, done);
         const tried = triedIn(event).map(quoted).join(", then ");
-        if (next && time(next) <= after + STEP_MS) {
+        if (next) {
             const final = event.text ? quoted(event.text) : "nothing";
             if (tried)
                 stepOf.get(next).notes.push(`typed ${tried}, corrected to ${final}`);

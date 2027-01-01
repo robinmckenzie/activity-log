@@ -54,6 +54,19 @@ describe("the story of a visit", () => {
     }
   });
 
+  it("puts a correction with the nearest step when they come quickly", () => {
+    const typed = { target: "input: Width", text: "200", tried: ["20"] };
+    const events = [
+      at(58, "moved", { frame: 1 }),
+      at(59.9, "typed", typed),
+      at(60, "saved", { size: 200 }),
+    ];
+    expect(storyOf(events, START)).toEqual([
+      "14:02 Moved 1",
+      "14:03 Saved: 200 mm (typed 20, corrected to 200)",
+    ]);
+  });
+
   it("tells what was typed but not used", () => {
     const events = [
       at(0, "saved", { size: 1 }),
