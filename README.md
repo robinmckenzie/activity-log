@@ -11,7 +11,7 @@ recorded and the site works as before.
 ## Install
 
 ```bash
-npm install github:robinmckenzie/activity-log#v0.1.0
+npm install github:robinmckenzie/activity-log#v0.1.1
 ```
 
 ## Use
@@ -64,6 +64,7 @@ activity.report("saved", { count: 2 });
 
 **Check what `watch()` sends.** By default it names a click after the element's labels and visible
 text. If those can hold anything private, give `createActivityClient` your own `describe`.
+Characters typed in a text box are sent as `(hidden)`, as is every key in a password box.
 
 `vercel.json`:
 

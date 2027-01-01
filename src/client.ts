@@ -32,6 +32,38 @@ export interface ClientOptions {
   endpoint?: string;
 }
 
+/** The kinds of input that hold no typed text. */
+const UNTYPED_INPUTS = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+function isTextBox(element: HTMLElement): boolean {
+  if (element.isContentEditable) return true;
+  const tag = element.tagName?.toLowerCase();
+  return (
+    tag === "textarea" ||
+    (tag === "input" && !UNTYPED_INPUTS.has((element as HTMLInputElement).type))
+  );
+}
+
+/**
+ * Whether a key press would put a character in a text box, so that what was typed could be read
+ * back. Ctrl or Meta alone makes a shortcut, but Ctrl with Alt is how Windows reports AltGr.
+ * A browser's autofill sends key presses that have no key.
+ */
+function typesText(e: KeyboardEvent): boolean {
+  const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey;
+  return [...(e.key ?? "")].length === 1 && !shortcut && isTextBox(e.target as HTMLElement);
+}
+
 /** Reads the element's labels, or else its visible text. */
 export function describeElement(element: Element): string | undefined {
   const hit =
@@ -208,7 +240,7 @@ export function createActivityClient(options: ClientOptions = {}) {
         input();
         if (e.repeat || MODIFIER_KEYS.has(e.key)) return;
         const element = e.target as HTMLInputElement;
-        const secret = element.type === "password";
+        const secret = element.type === "password" || typesText(e);
         const key = [
           e.ctrlKey && "Ctrl",
           e.altKey && "Alt",

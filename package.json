@@ -1,6 +1,6 @@
 {
   "name": "@robinmckenzie/activity-log",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A small private activity log for Vercel sites, kept in Upstash Redis.",
   "type": "module",
   "engines": {

@@ -14,6 +14,34 @@ const MAX_ERRORS = 20;
 const USER_SCROLL_MS = 1000;
 const SCROLL_SETTLE_MS = 600;
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "AltGraph", "Fn"]);
+/** The kinds of input that hold no typed text. */
+const UNTYPED_INPUTS = new Set([
+    "button",
+    "checkbox",
+    "color",
+    "file",
+    "image",
+    "radio",
+    "range",
+    "reset",
+    "submit",
+]);
+function isTextBox(element) {
+    if (element.isContentEditable)
+        return true;
+    const tag = element.tagName?.toLowerCase();
+    return (tag === "textarea" ||
+        (tag === "input" && !UNTYPED_INPUTS.has(element.type)));
+}
+/**
+ * Whether a key press would put a character in a text box, so that what was typed could be read
+ * back. Ctrl or Meta alone makes a shortcut, but Ctrl with Alt is how Windows reports AltGr.
+ * A browser's autofill sends key presses that have no key.
+ */
+function typesText(e) {
+    const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey;
+    return [...(e.key ?? "")].length === 1 && !shortcut && isTextBox(e.target);
+}
 /** Reads the element's labels, or else its visible text. */
 export function describeElement(element) {
     const hit = element.closest("button, a, select, input, textarea, label, summary, [role], tr, li") ??
@@ -169,7 +197,7 @@ export function createActivityClient(options = {}) {
             if (e.repeat || MODIFIER_KEYS.has(e.key))
                 return;
             const element = e.target;
-            const secret = element.type === "password";
+            const secret = element.type === "password" || typesText(e);
             const key = [
                 e.ctrlKey && "Ctrl",
                 e.altKey && "Alt",
