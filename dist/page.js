@@ -1,10 +1,11 @@
-// The private activity page: one row per browser, then the latest events.
+// The private activity page: the story of each visit, one row per browser, then the latest events.
+import { VISIT_GAP_MS, visitsOf } from "./story.js";
 /** The verbose events shown at most, latest first. */
 export const VERBOSE_SHOWN = 2000;
 /** The height of each table's title bar, which stays in view with the header row below it. */
 const BAR_PX = 44;
-/** A browser's session ends when it has been quiet for this long. */
-const SESSION_GAP_MS = 30 * 60 * 1000;
+/** The visits whose stories show at once. Earlier ones open with a tap. */
+const VISITS_SHOWN = 20;
 /** Pastel backgrounds, one per live session. */
 const PASTELS = [
     "#fde2e4",
@@ -18,7 +19,7 @@ const PASTELS = [
 ];
 /**
  * The colour (an index into PASTELS) of each of `newestFirst`'s events: one colour per session, a
- * session being one browser's events with no gap longer than SESSION_GAP_MS. A new session takes
+ * session being one browser's events with no gap longer than VISIT_GAP_MS. A new session takes
  * the colour not in use that was used longest ago.
  */
 export function sessionColours(newestFirst) {
@@ -29,8 +30,8 @@ export function sessionColours(newestFirst) {
         const event = newestFirst[i];
         const time = Date.parse(event.ts);
         let session = current.get(event.browser);
-        if (!session || time - session.last > SESSION_GAP_MS) {
-            const busy = new Set([...current.values()].filter((s) => time - s.last <= SESSION_GAP_MS).map((s) => s.colour));
+        if (!session || time - session.last > VISIT_GAP_MS) {
+            const busy = new Set([...current.values()].filter((s) => time - s.last <= VISIT_GAP_MS).map((s) => s.colour));
             let colour = -1;
             PASTELS.forEach((_, c) => {
                 if (!busy.has(c) && (colour < 0 || lastUsed[c] < lastUsed[colour]))
@@ -61,6 +62,10 @@ tr[id]{scroll-margin-top:${BAR_PX + 32}px}td.n{text-align:right}tr.me td{backgro
 tr.home td{background:#fff}
 tr.day-end td{border-bottom:3px double #8c959f}tr.verbose td{color:#57606a}tr.error td{color:#cf222e}.me-tag{color:#8250df}
 a{color:inherit}
+.visit{max-width:640px;margin:0 0 20px;padding:12px 16px;background:#fff;border:1px solid #d0d7de;border-radius:8px;font-size:15px}
+.visit h3{font-size:15px;margin:0}.visit p{margin:0 0 8px;color:#57606a;font-size:13px}
+.visit ol{list-style:none;margin:0;padding:0}.visit li{display:flex;gap:12px;padding:2px 0;overflow-wrap:anywhere}
+.visit time{color:#57606a;font-variant-numeric:tabular-nums}
 `;
 function escapeHtml(text) {
     return String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -102,6 +107,40 @@ function browserCell(browser, me, target) {
     const id = escapeHtml(browser);
     return `<td><a href="#${target}-${id}"><code>${id}</code></a>${tag}</td>`;
 }
+const DAY = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+});
+function lasting(visit) {
+    const minutes = Math.round((Date.parse(visit.end) - Date.parse(visit.start)) / 60_000);
+    if (minutes < 1)
+        return "under a minute";
+    return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+}
+function visitStory(visit, me) {
+    const clock = (ts) => ts.slice(11, 16);
+    const times = [...new Set([clock(visit.start), clock(visit.end)])].join(" - ");
+    const who = [visit.phone ? "Phone" : "Computer", ...visit.places].join(", ");
+    const mine = visit.browser === me ? ' <span class="me-tag">(this browser)</span>' : "";
+    const day = DAY.format(new Date(visit.start)).replace(",", "");
+    return [
+        `<article class=visit><h3>${day}, ${times}</h3>`,
+        `<p>${escapeHtml(who)}, ${lasting(visit)}${mine}</p><ol>`,
+        ...visit.lines.map(({ ts, text }) => `<li><time>${clock(ts)}</time><span>${escapeHtml(text)}</span></li>`),
+        "</ol></article>",
+    ].join("");
+}
+/** What was done on each visit, latest visit first. */
+function story(visits, me) {
+    const told = visits.map((visit) => visitStory(visit, me));
+    const earlier = told.splice(VISITS_SHOWN);
+    const more = earlier.length
+        ? `<details><summary>${earlier.length} earlier visits</summary>${earlier.join("")}</details>`
+        : "";
+    return `<section><div class=bar><h2>What people did</h2></div>${told.join("") || "<p class=note>Nothing yet.</p>"}${more}</section>`;
+}
 /** A page error's stack, expanded only when needed. */
 function stack(event) {
     if (!event.stack)
@@ -115,8 +154,10 @@ function bar(title, verbose) {
         : '<a class=button href="?verbose=1">Show verbose events</a>';
     return `<div class=bar><h2>${title}</h2>${button}</div>`;
 }
-export function renderActivity(events, options) {
+/** `all` holds the verbose events too, which the tables show only with `verbose`. */
+export function renderActivity(all, options) {
     const { app, env, kinds, home, me, verbose = false, excluded = false } = options;
+    const events = verbose ? all : all.filter((e) => e.level !== "verbose");
     /** The columns of the table by browser: the ordinary events, then page errors. */
     const counted = Object.keys(kinds)
         .filter((type) => kinds[type].level !== "verbose")
@@ -125,8 +166,11 @@ export function renderActivity(events, options) {
     const title = `${escapeHtml(app)} activity`;
     const out = [
         "<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=robots content=noindex>",
+        "<meta name=viewport content='width=device-width'>",
         `<title>${title}</title><style>${CSS}</style></head><body>`,
         `<h1>${title} (${escapeHtml(env)})</h1>`,
+        story(visitsOf(all, kinds), me),
+        "<section><h2>Recording</h2>",
         options.recording === false
             ? "<p class=note><strong>No database is set up, so nothing is recorded.</strong></p>"
             : "",
@@ -138,7 +182,8 @@ export function renderActivity(events, options) {
             "A browser is one browser on one device; the one you are reading this in is marked.</p>",
         verbose
             ? `<p class=note>Showing the latest ${verboseCount} verbose events too (at most ${VERBOSE_SHOWN}).</p>`
-            : "<p class=note>Verbose events, such as every click and key press, are hidden.</p>",
+            : "<p class=note>Verbose events, such as every click and key press, are left out of the tables.</p>",
+        "</section>",
         `<section>${bar("By browser", verbose)}<table><tr><th>Browser</th><th>First (UTC)</th><th>Latest (UTC)</th>`,
         counted.map((type) => `<th>${escapeHtml(kinds[type].label)}</th>`).join(""),
         verbose ? "<th>Verbose (shown)</th>" : "",

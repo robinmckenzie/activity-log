@@ -1,7 +1,7 @@
 // The events every site has. A site adds its own, with their validation and labels.
 import { diagnosticText, line, MAX_STACK } from "./text.js";
 export const BUILT_IN = {
-    page_view: { label: "Page view" },
+    page_view: { label: "Page view", story: () => undefined },
     page_error: {
         label: "Page error",
         level: "error",
@@ -16,6 +16,7 @@ export const BUILT_IN = {
             };
         },
         describe: (e) => `${e.message}${e.source ? ` (${e.source})` : ""}${e.agent ? `; user agent: ${e.agent}` : ""}`,
+        story: (run) => `Met an error: ${[...new Set(run.map((e) => e.message))].join("; ")}`,
     },
     click: {
         label: "Click",
@@ -34,6 +35,20 @@ export const BUILT_IN = {
             return key ? { key, target: line(b.target, 80) } : undefined;
         },
         describe: (e) => `${e.key}${e.target ? ` in ${e.target}` : ""}`,
+    },
+    typed: {
+        label: "Typed",
+        level: "verbose",
+        parse: (b) => {
+            const tried = (Array.isArray(b.tried) ? b.tried : [])
+                .slice(0, 3)
+                .flatMap((text) => line(text, 100) ?? []);
+            const text = line(b.text, 100);
+            if (!text && !tried.length)
+                return undefined;
+            return { target: line(b.target, 80), text, tried: tried.length ? tried : undefined };
+        },
+        describe: (e) => `"${e.text ?? ""}"${e.target ? ` in ${e.target}` : ""}${Array.isArray(e.tried) ? `, after "${e.tried.join('", "')}"` : ""}`,
     },
     scrolled: {
         label: "Scrolled",

@@ -182,6 +182,15 @@ describe("the private page", () => {
     expect(html).not.toContain("<img onerror");
   });
 
+  it("starts with the story, and keeps verbose events out of the tables", async () => {
+    const { log, post } = setup();
+    const typed = { type: "typed", target: "input: Name", text: "Kitchen", tried: ["Kit"] };
+    await post({ type: "batch", events: [{ type: "click", target: "button: New" }, typed] });
+    const html = await (await log.view(new Request(url(TOKEN)))).text();
+    expect(html).toContain("Typed &#34;Kitchen&#34; in Name, after &#34;Kit&#34;");
+    expect(html).not.toContain("button: New");
+  });
+
   it("excludes this browser, from its own origin only", async () => {
     const { log } = setup();
     const submit = (origin: string) =>

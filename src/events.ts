@@ -33,10 +33,15 @@ export interface EventKind {
   parse?: (body: Record<string, unknown>) => Detail | undefined;
   /** The event's detail as one line on the activity page. */
   describe?: (event: ActivityEvent) => string;
+  /**
+   * Successive events of this type as one sentence of the visit's story, or undefined to leave them
+   * out. Without it, an ordinary event is told by its label and detail, and a verbose one left out.
+   */
+  story?: (run: ActivityEvent[]) => string | undefined;
 }
 
 export const BUILT_IN: Record<string, EventKind> = {
-  page_view: { label: "Page view" },
+  page_view: { label: "Page view", story: () => undefined },
   page_error: {
     label: "Page error",
     level: "error",
@@ -51,6 +56,7 @@ export const BUILT_IN: Record<string, EventKind> = {
     },
     describe: (e) =>
       `${e.message}${e.source ? ` (${e.source})` : ""}${e.agent ? `; user agent: ${e.agent}` : ""}`,
+    story: (run) => `Met an error: ${[...new Set(run.map((e) => e.message))].join("; ")}`,
   },
   click: {
     label: "Click",
@@ -69,6 +75,20 @@ export const BUILT_IN: Record<string, EventKind> = {
       return key ? { key, target: line(b.target, 80) } : undefined;
     },
     describe: (e) => `${e.key}${e.target ? ` in ${e.target}` : ""}`,
+  },
+  typed: {
+    label: "Typed",
+    level: "verbose",
+    parse: (b) => {
+      const tried = (Array.isArray(b.tried) ? b.tried : [])
+        .slice(0, 3)
+        .flatMap((text) => line(text, 100) ?? []);
+      const text = line(b.text, 100);
+      if (!text && !tried.length) return undefined;
+      return { target: line(b.target, 80), text, tried: tried.length ? tried : undefined };
+    },
+    describe: (e) =>
+      `"${e.text ?? ""}"${e.target ? ` in ${e.target}` : ""}${Array.isArray(e.tried) ? `, after "${e.tried.join('", "')}"` : ""}`,
   },
   scrolled: {
     label: "Scrolled",

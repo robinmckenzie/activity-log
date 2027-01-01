@@ -60,6 +60,45 @@ describe("the sender", () => {
     expect(sent()[0].events.map((e: { type: string }) => e.type)).toContain("page_error");
   });
 
+  describe("what was typed", () => {
+    /** What is sent after a box has held each of these values in turn. */
+    function typedAfter(values: string[], box: object = { tagName: "INPUT", type: "text" }) {
+      createActivityClient({ describe: () => "input: Width" }).watch();
+      const send = (type: string) => {
+        const event = new Event(type);
+        Object.defineProperty(event, "target", { value: box });
+        target.dispatchEvent(event);
+      };
+      for (const value of values) {
+        Object.assign(box, { value });
+        send("input");
+      }
+      send("change");
+      vi.advanceTimersByTime(5000);
+      return sent().flatMap(({ events }) =>
+        events.map(({ text, tried }: { text: string; tried: string[] }) => ({ text, tried })),
+      );
+    }
+
+    it("is sent once, when the box is left", () => {
+      expect(typedAfter(["2", "20", "200"])).toEqual([{ text: "200", tried: [] }]);
+    });
+
+    it("comes with what was typed and then taken out", () => {
+      const values = ["3", "35", "3", "", "2", "20", "200"];
+      expect(typedAfter(values)).toEqual([{ text: "200", tried: ["35"] }]);
+    });
+
+    it("leaves out what the box held to begin with", () => {
+      const box = { tagName: "INPUT", type: "number", defaultValue: "150" };
+      expect(typedAfter(["2", "20"], box)).toEqual([{ text: "20", tried: [] }]);
+    });
+
+    it("is never sent from a password box", () => {
+      expect(typedAfter(["secret"], { tagName: "INPUT", type: "password" })).toEqual([]);
+    });
+  });
+
   it("never throws into the page", () => {
     vi.stubGlobal("fetch", () => {
       throw new Error("offline");

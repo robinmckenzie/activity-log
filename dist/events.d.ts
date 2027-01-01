@@ -27,5 +27,10 @@ export interface EventKind {
     parse?: (body: Record<string, unknown>) => Detail | undefined;
     /** The event's detail as one line on the activity page. */
     describe?: (event: ActivityEvent) => string;
+    /**
+     * Successive events of this type as one sentence of the visit's story, or undefined to leave them
+     * out. Without it, an ordinary event is told by its label and detail, and a verbose one left out.
+     */
+    story?: (run: ActivityEvent[]) => string | undefined;
 }
 export declare const BUILT_IN: Record<string, EventKind>;

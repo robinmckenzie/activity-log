@@ -32,6 +32,30 @@ export interface ClientOptions {
   endpoint?: string;
 }
 
+/** The kinds of input whose text is never read, as it is secret or not typed. */
+const UNREAD_INPUTS = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "password",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+type TextBox = HTMLInputElement | HTMLTextAreaElement;
+
+function textBox(target: EventTarget | null): TextBox | undefined {
+  const box = target as TextBox | null;
+  const tag = box?.tagName?.toLowerCase();
+  const read = tag === "textarea" || (tag === "input" && !UNREAD_INPUTS.has(box!.type));
+  return read ? box! : undefined;
+}
+
 /** Reads the element's labels, or else its visible text. */
 export function describeElement(element: Element): string | undefined {
   const hit =
@@ -221,6 +245,40 @@ export function createActivityClient(options: ClientOptions = {}) {
           key: secret ? "(hidden)" : key,
           target: e.target === document.body ? undefined : name(e.target),
         });
+      },
+      { capture: true },
+    );
+
+    // What was typed in a text box, once it is left or sent, and what was typed there and then taken
+    // out. Phone keyboards often name no keys, so the key presses alone do not say.
+    const drafts = new WeakMap<TextBox, { last: string; typing: boolean; tried: string[] }>();
+    const draftOf = (box: TextBox) => {
+      const draft = drafts.get(box) ?? { last: box.defaultValue ?? "", typing: false, tried: [] };
+      drafts.set(box, draft);
+      return draft;
+    };
+    addEventListener(
+      "input",
+      (e) => {
+        const box = textBox(e.target);
+        // A number box has no value while it holds half a number, such as "20.".
+        if (!box || box.validity?.badInput) return;
+        const draft = draftOf(box);
+        const shorter = box.value.length < draft.last.length;
+        if (shorter && draft.typing) draft.tried.push(draft.last);
+        draft.typing = !shorter;
+        draft.last = box.value;
+      },
+      { capture: true },
+    );
+    addEventListener(
+      "change",
+      (e) => {
+        const box = textBox(e.target);
+        if (!box) return;
+        const tried = draftOf(box).tried.filter((text) => text !== box.value);
+        drafts.set(box, { last: box.value, typing: false, tried: [] });
+        queue("typed", { target: name(box), text: box.value, tried: tried.slice(-3) });
       },
       { capture: true },
     );
