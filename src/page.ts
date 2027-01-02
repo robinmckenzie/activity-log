@@ -151,7 +151,7 @@ function lasting(visit: Visit) {
 }
 
 function visitStory(visit: Visit, me: string | undefined) {
-  const clock = (ts: string) => ts.slice(11, 16);
+  const clock = (ts: string) => ts.slice(11, 19);
   const times = [...new Set([clock(visit.start), clock(visit.end)])].join(" - ");
   const who = [visit.phone ? "Phone" : "Computer", ...visit.places].join(", ");
   const mine = visit.browser === me ? ' <span class="me-tag">(this browser)</span>' : "";
@@ -166,14 +166,20 @@ function visitStory(visit: Visit, me: string | undefined) {
   ].join("");
 }
 
-/** What was done on each visit, latest visit first. */
+/** What was done on each visit, latest visit first. Those where nothing was done are folded away. */
 function story(visits: Visit[], me: string | undefined) {
-  const told = visits.map((visit) => visitStory(visit, me));
+  const tell = (visit: Visit) => visitStory(visit, me);
+  const told = visits.filter(({ idle }) => !idle).map(tell);
+  const idle = visits.filter((visit) => visit.idle).map(tell);
   const earlier = told.splice(VISITS_SHOWN);
   const more = earlier.length
     ? `<details><summary>${earlier.length} earlier visits</summary>${earlier.join("")}</details>`
     : "";
-  return `<section><div class=bar><h2>What people did</h2></div>${told.join("") || "<p class=note>Nothing yet.</p>"}${more}</section>`;
+  const only = `${idle.length} ${idle.length === 1 ? "visit" : "visits"} that only opened the page`;
+  const folded = idle.length
+    ? `<details><summary>${only}</summary>${idle.join("")}</details>`
+    : "";
+  return `<section><div class=bar><h2>What people did</h2></div>${told.join("") || "<p class=note>Nothing yet.</p>"}${more}${folded}</section>`;
 }
 
 /** A page error's stack, expanded only when needed. */

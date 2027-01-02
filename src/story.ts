@@ -23,8 +23,13 @@ export interface Visit {
   end: string;
   phone: boolean;
   places: string[];
+  /** Only opened the page, as Vercel does to picture each deployment. */
+  idle: boolean;
   lines: Line[];
 }
+
+/** What only a person's hand sends. */
+const INPUT = new Set(["click", "key_press", "typed", "scrolled"]);
 
 type Kinds = Record<string, EventKind>;
 type Step = { type: string; run: ActivityEvent[]; notes: string[] };
@@ -148,6 +153,7 @@ export function visitsOf(events: ActivityEvent[], kinds: Kinds, now = Date.now()
   const visits = split(events).map((visit) => {
     const end = visit.at(-1)!;
     const lines = tell(visit, kinds);
+    const idle = !lines.length && !visit.some(({ type }) => INPUT.has(type));
     if (!lines.length) {
       const taps = visit.filter(({ type }) => type === "click").length;
       const count = taps ? `: ${taps} ${taps === 1 ? "tap" : "taps"}` : "";
@@ -161,6 +167,7 @@ export function visitsOf(events: ActivityEvent[], kinds: Kinds, now = Date.now()
       end: end.ts,
       phone: visit.some(({ phone }) => phone),
       places: [...new Set(places.filter(Boolean))],
+      idle,
       lines,
     };
   });

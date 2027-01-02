@@ -11,6 +11,8 @@ export interface Visit {
     end: string;
     phone: boolean;
     places: string[];
+    /** Only opened the page, as Vercel does to picture each deployment. */
+    idle: boolean;
     lines: Line[];
 }
 type Kinds = Record<string, EventKind>;

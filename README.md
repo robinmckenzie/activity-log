@@ -2,7 +2,8 @@
 
 A small private activity log for Vercel sites built with Vite: who used the site and what they did,
 kept in Upstash Redis and shown on a page only you can open. The page starts with the story of each
-visit, in a few short lines, with every event in a table below.
+visit, in a few short lines, with every event in a table below. Visits that only opened the page,
+as Vercel makes to picture each deployment, are folded into a count.
 
 Kept for each event: what happened, an anonymous browser id (a random value in a cookie), country
 and region from Vercel, whether the browser is a phone, and the page's version. No IP addresses;
