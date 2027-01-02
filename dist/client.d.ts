@@ -5,6 +5,8 @@ export interface ClientOptions {
      * labels and visible text. A site whose labels can hold private things must give its own.
      */
     describe?: (element: Element) => string | undefined;
+    /** A selector of elements in which nothing that is typed is reported, key presses included. */
+    unread?: string;
     /** False turns the verbose events off; page errors are still reported. */
     verbose?: boolean;
     /** The page's version, sent with every report. */
@@ -18,6 +20,7 @@ export declare function createActivityClient(options?: ClientOptions): {
     report: (type: string, detail?: Detail) => void;
     reportSettled: (type: string, detail?: Detail, key?: string) => void;
     queue: (type: string, detail?: Detail) => void;
+    sendWaiting: () => Promise<void>;
     watch: () => void;
 };
 export {};

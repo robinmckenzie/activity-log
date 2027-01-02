@@ -69,6 +69,9 @@ activity.report("saved", { count: 2 });
 text. If those can hold anything private, give `createActivityClient` your own `describe`.
 It sends what is typed in every text box except a password box.
 
+To keep what is typed in a box out of the log, give `createActivityClient` a selector of it, such as
+`unread: ".private"`. `await activity.sendWaiting()` sends the reports still waiting in the page.
+
 `vercel.json`:
 
 ```json
@@ -94,6 +97,10 @@ export default defineConfig({ plugins: [activityDevApi()] });
 `npx activity-link <site addresses>` makes the token in `.env.local` and writes the page's links to
 `.env.activity-urls.txt`, printing neither. Copy the token to the site's Vercel environment
 variables. Each environment has its own events.
+
+Add `?highlight=<event ids, with commas between them>#highlight` to the private page's address to pick
+out those events and scroll to the newest. `log.recentSteps(request, 10)` gives the last ten things
+that request's browser did on its visit, in the story's words, with their event ids.
 
 "Exclude this browser" on the private page leaves your own visits out.
 

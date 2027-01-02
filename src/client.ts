@@ -25,6 +25,8 @@ export interface ClientOptions {
    * labels and visible text. A site whose labels can hold private things must give its own.
    */
   describe?: (element: Element) => string | undefined;
+  /** A selector of elements in which nothing that is typed is reported, key presses included. */
+  unread?: string;
   /** False turns the verbose events off; page errors are still reported. */
   verbose?: boolean;
   /** The page's version, sent with every report. */
@@ -83,6 +85,7 @@ export function createActivityClient(options: ClientOptions = {}) {
   let batchTimer: ReturnType<typeof setTimeout> | undefined;
   const settling = new Map<string, { timer: ReturnType<typeof setTimeout>; send: () => void }>();
   let flushesOnLeave = false;
+  const sending = new Set<Promise<unknown>>();
 
   function ensureBrowserId() {
     if (new RegExp(`(^|; )${BROWSER_COOKIE}=`).test(document.cookie)) return;
@@ -101,12 +104,15 @@ export function createActivityClient(options: ClientOptions = {}) {
       // Cookies blocked: the event is recorded without a browser.
     }
     try {
-      fetch(endpoint, {
+      const sent = fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...body, version: options.version }),
         keepalive: true,
-      }).catch(() => undefined);
+      })
+        .catch(() => undefined)
+        .finally(() => sending.delete(sent));
+      sending.add(sent);
     } catch {
       // Reporting must never break the page.
     }
@@ -140,6 +146,21 @@ export function createActivityClient(options: ClientOptions = {}) {
     send({ ...detail, type });
   }
 
+  /** Reports every value that has yet to settle. */
+  function settle() {
+    for (const pending of settling.values()) {
+      clearTimeout(pending.timer);
+      pending.send();
+    }
+  }
+
+  /** Sends all that is waiting. Resolves once every report has arrived or failed. */
+  async function sendWaiting() {
+    settle();
+    flush();
+    await Promise.all(sending);
+  }
+
   /** Once per page load. */
   function pageView(detail: Detail = {}) {
     if (viewed) return;
@@ -154,12 +175,7 @@ export function createActivityClient(options: ClientOptions = {}) {
   function reportSettled(type: string, detail: Detail = {}, key = type) {
     if (!flushesOnLeave) {
       flushesOnLeave = true;
-      addEventListener("pagehide", () => {
-        for (const pending of settling.values()) {
-          clearTimeout(pending.timer);
-          pending.send();
-        }
-      });
+      addEventListener("pagehide", settle);
     }
     clearTimeout(settling.get(key)?.timer);
     const sendNow = () => {
@@ -218,6 +234,11 @@ export function createActivityClient(options: ClientOptions = {}) {
       { capture: true },
     );
 
+    const isUnread = (target: EventTarget | null) =>
+      !!options.unread && !!(target as Element | null)?.closest?.(options.unread);
+    const readBox = (target: EventTarget | null) =>
+      isUnread(target) ? undefined : textBox(target);
+
     let lastInput = 0;
     const input = () => {
       lastInput = performance.now();
@@ -230,7 +251,7 @@ export function createActivityClient(options: ClientOptions = {}) {
       "keydown",
       (e) => {
         input();
-        if (e.repeat || MODIFIER_KEYS.has(e.key)) return;
+        if (e.repeat || MODIFIER_KEYS.has(e.key) || isUnread(e.target)) return;
         const element = e.target as HTMLInputElement;
         const secret = element.type === "password";
         const key = [
@@ -261,7 +282,7 @@ export function createActivityClient(options: ClientOptions = {}) {
       "focusin",
       (e) => {
         // The page has put something else in the box since.
-        const box = textBox(e.target);
+        const box = readBox(e.target);
         if (box && drafts.get(box)?.last !== box.value) {
           drafts.set(box, { last: box.value, typing: false, tried: [] });
         }
@@ -271,7 +292,7 @@ export function createActivityClient(options: ClientOptions = {}) {
     addEventListener(
       "input",
       (e) => {
-        const box = textBox(e.target);
+        const box = readBox(e.target);
         // A number box has no value while it holds half a number, such as "20.".
         if (!box || box.validity?.badInput) return;
         const draft = draftOf(box);
@@ -285,7 +306,7 @@ export function createActivityClient(options: ClientOptions = {}) {
     addEventListener(
       "change",
       (e) => {
-        const box = textBox(e.target);
+        const box = readBox(e.target);
         if (!box) return;
         const draft = draftOf(box);
         const tried = draft.tried.filter((text) => text !== box.value);
@@ -327,5 +348,5 @@ export function createActivityClient(options: ClientOptions = {}) {
     });
   }
 
-  return { pageView, report, reportSettled, queue, watch };
+  return { pageView, report, reportSettled, queue, sendWaiting, watch };
 }

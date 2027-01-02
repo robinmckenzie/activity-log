@@ -191,6 +191,42 @@ describe("the private page", () => {
     expect(html).not.toContain("button: New");
   });
 
+  it("highlights exactly the events asked for, and anchors the newest", async () => {
+    const { log, post, stored } = setup();
+    for (const count of [1, 2, 3]) await post({ type: "saved", count });
+    await post({ type: "batch", events: [{ type: "click", target: "button: New" }] });
+    const [first, second] = stored();
+    const [click] = stored("verbose");
+    const open = async (query: string) =>
+      (await log.view(new Request(url(TOKEN) + query))).text();
+    const rowsOf = (html: string) => html.match(/<tr[^>]*class="[^"]*highlight"[^>]*>.*?<\/tr>/g);
+
+    const ids = [first.id, second.id, click.id].join();
+    const html = await open(`&highlight=${ids},"><script>`);
+    expect(rowsOf(html)).toHaveLength(3);
+    expect(html).toContain("Highlighted: 3.<");
+    expect(html).toContain("button: New");
+    expect(html.match(/id=highlight/g)).toHaveLength(1);
+    expect(html).not.toContain("<script>");
+
+    const gone = await open("&highlight=20200101T000000000Z-00000000");
+    expect(rowsOf(gone)).toBeNull();
+    expect(gone).toContain("<p class=note id=highlight>");
+    expect(await open("")).not.toContain("highlight");
+  });
+
+  it("highlights an event older than the latest the table shows", async () => {
+    const { log, post, stored } = setup();
+    await post({ type: "saved", count: 12345 });
+    const events = Array.from({ length: 100 }, () => ({ type: "saved", count: 1 }));
+    for (let i = 0; i < 5; i++) await post({ type: "batch", events });
+    const html = async (query: string) =>
+      (await log.view(new Request(url(TOKEN) + query))).text();
+    const told = "<td>12345 saved</td>";
+    expect(await html("")).not.toContain(told);
+    expect(await html(`&highlight=${stored()[0].id}`)).toContain(told);
+  });
+
   it("excludes this browser, from its own origin only", async () => {
     const { log } = setup();
     const submit = (origin: string) =>
@@ -206,5 +242,19 @@ describe("the private page", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("set-cookie")).toContain("activity_excluded=1");
     expect(response.headers.get("location")).toBe(`/activity/${TOKEN}`);
+  });
+});
+
+describe("the recent steps", () => {
+  it("are those of the browser that asks, and none without a browser id", async () => {
+    const { log, post, stored } = setup();
+    const cookie = "activity_browser=abcdefghijklmnopqrstuvwx";
+    await post({ type: "saved", count: 2 }, { cookie });
+    await post({ type: "saved", count: 9 });
+    const ask = (headers: Record<string, string>) =>
+      log.recentSteps(new Request("https://site.test/api/ideas", { headers }), 10);
+    const { id, ts } = stored()[0];
+    expect(await ask({ cookie })).toEqual([{ ts, text: "Saved: 2 saved", ids: [id] }]);
+    expect(await ask({})).toEqual([]);
   });
 });

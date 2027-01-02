@@ -1,6 +1,8 @@
 import { Redis } from "@upstash/redis";
 import { type ActivityEvent, type EventKind } from "./events.js";
+import { type StepTaken } from "./story.js";
 export type { ActivityEvent, Detail, EventKind } from "./events.js";
+export type { StepTaken } from "./story.js";
 export { line } from "./text.js";
 export declare const RETENTION_MS: number;
 /** The cookie the page keeps its browser id in. */
@@ -24,4 +26,6 @@ export declare function createActivityLog(config: ActivityConfig): {
     view: (request: Request) => Promise<Response>;
     preferences: (request: Request) => Promise<Response>;
     readEvents: (verbose?: boolean, now?: Date) => Promise<ActivityEvent[]>;
+    recentSteps: (request: Request, most: number) => Promise<StepTaken[]>;
+    store: () => Redis | null;
 };
