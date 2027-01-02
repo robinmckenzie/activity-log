@@ -86,6 +86,14 @@ describe("the story of a visit", () => {
     ]);
   });
 
+  it("calls a visit idle only when nobody touched the page", () => {
+    const idle = (...events: ActivityEvent[]) => visitsOf(events, KINDS, START)[0]!.idle;
+    expect(idle(at(0, "page_view"), at(5, "tab_hidden"))).toBe(true);
+    for (const type of ["click", "key_press", "typed", "scrolled", "saved", "page_error"]) {
+      expect(idle(at(0, "page_view"), at(5, type))).toBe(false);
+    }
+  });
+
   it("starts a new visit after a long gap, and keeps browsers apart", () => {
     const events = [
       at(0, "saved", { size: 1 }),

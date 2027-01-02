@@ -139,14 +139,20 @@ function visitStory(visit, me) {
         "</ol></article>",
     ].join("");
 }
-/** What was done on each visit, latest visit first. */
+/** What was done on each visit, latest visit first. Those where nothing was done are folded away. */
 function story(visits, me) {
-    const told = visits.map((visit) => visitStory(visit, me));
+    const tell = (visit) => visitStory(visit, me);
+    const told = visits.filter(({ idle }) => !idle).map(tell);
+    const idle = visits.filter((visit) => visit.idle).map(tell);
     const earlier = told.splice(VISITS_SHOWN);
     const more = earlier.length
         ? `<details><summary>${earlier.length} earlier visits</summary>${earlier.join("")}</details>`
         : "";
-    return `<section><div class=bar><h2>What people did</h2></div>${told.join("") || "<p class=note>Nothing yet.</p>"}${more}</section>`;
+    const only = `${idle.length} ${idle.length === 1 ? "visit" : "visits"} that only opened the page`;
+    const folded = idle.length
+        ? `<details><summary>${only}</summary>${idle.join("")}</details>`
+        : "";
+    return `<section><div class=bar><h2>What people did</h2></div>${told.join("") || "<p class=note>Nothing yet.</p>"}${more}${folded}</section>`;
 }
 /** A page error's stack, expanded only when needed. */
 function stack(event) {

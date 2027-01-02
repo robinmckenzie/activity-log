@@ -6,6 +6,8 @@ export const VISIT_GAP_MS = 30 * 60 * 1000;
 const STEP_MS = 5 * 60 * 1000;
 /** Typing is sent after the step it belongs to, so the nearest step this close may be before it. */
 const NEAR_MS = 3000;
+/** What only a person's hand sends. */
+const INPUT = new Set(["click", "key_press", "typed", "scrolled"]);
 const time = (event) => Date.parse(event.ts);
 const quoted = (text) => (/^[\d.,]+$/.test(String(text)) ? String(text) : `"${text}"`);
 const triedIn = (event) => (Array.isArray(event.tried) ? event.tried : []);
@@ -116,6 +118,7 @@ export function visitsOf(events, kinds, now = Date.now()) {
     const visits = split(events).map((visit) => {
         const end = visit.at(-1);
         const lines = tell(visit, kinds);
+        const idle = !lines.length && !visit.some(({ type }) => INPUT.has(type));
         if (!lines.length) {
             const taps = visit.filter(({ type }) => type === "click").length;
             const count = taps ? `: ${taps} ${taps === 1 ? "tap" : "taps"}` : "";
@@ -130,6 +133,7 @@ export function visitsOf(events, kinds, now = Date.now()) {
             end: end.ts,
             phone: visit.some(({ phone }) => phone),
             places: [...new Set(places.filter(Boolean))],
+            idle,
             lines,
         };
     });

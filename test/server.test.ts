@@ -191,6 +191,16 @@ describe("the private page", () => {
     expect(html).not.toContain("button: New");
   });
 
+  it("folds away a visit that only opened the page", async () => {
+    const { log, post } = setup();
+    await post({ type: "page_view" });
+    const html = async () => (await log.view(new Request(url(TOKEN)))).text();
+    const summary = "<summary>1 visit that only opened the page</summary>";
+    expect(await html()).toContain(summary);
+    await post({ type: "saved", count: 3 });
+    expect(await html()).not.toContain(summary);
+  });
+
   it("highlights exactly the events asked for, and anchors the newest", async () => {
     const { log, post, stored } = setup();
     for (const count of [1, 2, 3]) await post({ type: "saved", count });
