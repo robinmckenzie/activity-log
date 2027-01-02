@@ -188,6 +188,8 @@ describe("the private page", () => {
     await post({ type: "batch", events: [{ type: "click", target: "button: New" }, typed] });
     const html = await (await log.view(new Request(url(TOKEN)))).text();
     expect(html).toContain("Typed &#34;Kitchen&#34; in Name, after &#34;Kit&#34;");
+    expect(html).toMatch(/<h3>[^<]*, \d\d:\d\d:\d\d/);
+    expect(html).toMatch(/<time>\d\d:\d\d:\d\d<\/time>/);
     expect(html).not.toContain("button: New");
   });
 

@@ -151,7 +151,7 @@ function lasting(visit: Visit) {
 }
 
 function visitStory(visit: Visit, me: string | undefined) {
-  const clock = (ts: string) => ts.slice(11, 16);
+  const clock = (ts: string) => ts.slice(11, 19);
   const times = [...new Set([clock(visit.start), clock(visit.end)])].join(" - ");
   const who = [visit.phone ? "Phone" : "Computer", ...visit.places].join(", ");
   const mine = visit.browser === me ? ' <span class="me-tag">(this browser)</span>' : "";
