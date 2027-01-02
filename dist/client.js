@@ -58,6 +58,7 @@ export function createActivityClient(options = {}) {
     let batchTimer;
     const settling = new Map();
     let flushesOnLeave = false;
+    const sending = new Set();
     function ensureBrowserId() {
         if (new RegExp(`(^|; )${BROWSER_COOKIE}=`).test(document.cookie))
             return;
@@ -76,12 +77,15 @@ export function createActivityClient(options = {}) {
             // Cookies blocked: the event is recorded without a browser.
         }
         try {
-            fetch(endpoint, {
+            const sent = fetch(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ ...body, version: options.version }),
                 keepalive: true,
-            }).catch(() => undefined);
+            })
+                .catch(() => undefined)
+                .finally(() => sending.delete(sent));
+            sending.add(sent);
         }
         catch {
             // Reporting must never break the page.
@@ -116,6 +120,19 @@ export function createActivityClient(options = {}) {
     function report(type, detail = {}) {
         send({ ...detail, type });
     }
+    /** Reports every value that has yet to settle. */
+    function settle() {
+        for (const pending of settling.values()) {
+            clearTimeout(pending.timer);
+            pending.send();
+        }
+    }
+    /** Sends all that is waiting. Resolves once every report has arrived or failed. */
+    async function sendWaiting() {
+        settle();
+        flush();
+        await Promise.all(sending);
+    }
     /** Once per page load. */
     function pageView(detail = {}) {
         if (viewed)
@@ -130,12 +147,7 @@ export function createActivityClient(options = {}) {
     function reportSettled(type, detail = {}, key = type) {
         if (!flushesOnLeave) {
             flushesOnLeave = true;
-            addEventListener("pagehide", () => {
-                for (const pending of settling.values()) {
-                    clearTimeout(pending.timer);
-                    pending.send();
-                }
-            });
+            addEventListener("pagehide", settle);
         }
         clearTimeout(settling.get(key)?.timer);
         const sendNow = () => {
@@ -177,6 +189,8 @@ export function createActivityClient(options = {}) {
             if (target)
                 queue("click", { target });
         }, { capture: true });
+        const isUnread = (target) => !!options.unread && !!target?.closest?.(options.unread);
+        const readBox = (target) => isUnread(target) ? undefined : textBox(target);
         let lastInput = 0;
         const input = () => {
             lastInput = performance.now();
@@ -186,7 +200,7 @@ export function createActivityClient(options = {}) {
         }
         addEventListener("keydown", (e) => {
             input();
-            if (e.repeat || MODIFIER_KEYS.has(e.key))
+            if (e.repeat || MODIFIER_KEYS.has(e.key) || isUnread(e.target))
                 return;
             const element = e.target;
             const secret = element.type === "password";
@@ -213,13 +227,13 @@ export function createActivityClient(options = {}) {
         };
         addEventListener("focusin", (e) => {
             // The page has put something else in the box since.
-            const box = textBox(e.target);
+            const box = readBox(e.target);
             if (box && drafts.get(box)?.last !== box.value) {
                 drafts.set(box, { last: box.value, typing: false, tried: [] });
             }
         }, { capture: true });
         addEventListener("input", (e) => {
-            const box = textBox(e.target);
+            const box = readBox(e.target);
             // A number box has no value while it holds half a number, such as "20.".
             if (!box || box.validity?.badInput)
                 return;
@@ -231,7 +245,7 @@ export function createActivityClient(options = {}) {
             draft.last = box.value;
         }, { capture: true });
         addEventListener("change", (e) => {
-            const box = textBox(e.target);
+            const box = readBox(e.target);
             if (!box)
                 return;
             const draft = draftOf(box);
@@ -265,5 +279,5 @@ export function createActivityClient(options = {}) {
                 flush();
         });
     }
-    return { pageView, report, reportSettled, queue, watch };
+    return { pageView, report, reportSettled, queue, sendWaiting, watch };
 }

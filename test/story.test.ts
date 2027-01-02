@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type ActivityEvent, BUILT_IN, type EventKind } from "../src/events.js";
-import { visitsOf } from "../src/story.js";
+import { stepsOfVisit, visitsOf } from "../src/story.js";
 
 const KINDS: Record<string, EventKind> = {
   ...BUILT_IN,
@@ -98,5 +98,39 @@ describe("the story of a visit", () => {
       ["laptop", "Saved: 2 mm"],
       ["phone", "Saved: 1 mm"],
     ]);
+  });
+});
+
+describe("the steps of the visit a browser is on", () => {
+  const now = START + 200_000;
+  const steps = (events: ActivityEvent[], most = 10) =>
+    stepsOfVisit(events, KINDS, "phone", most, now).map(({ text, ids }) => [text, ids]);
+
+  it("tells the newest steps in the story's words, with the events of each", () => {
+    const events = [
+      at(0, "page_view"),
+      at(5, "saved", { size: 1 }),
+      at(10, "moved", { frame: 1 }),
+      at(15, "click", { target: "button: Done" }),
+      at(16, "typed", { target: "input: Name", text: "Kitchen" }),
+      at(20, "moved", { frame: 3 }),
+      at(25, "saved", { size: 9, browser: "laptop" }),
+      at(30, "saved", { size: 2 }),
+    ];
+    expect(steps(events, 2)).toEqual([
+      ["Moved 1 and 3", ["10", "20"]],
+      ["Saved: 2 mm", ["30"]],
+    ]);
+  });
+
+  it("has none from an earlier visit, or for a browser that did nothing", () => {
+    expect(steps([at(-3600, "saved", { size: 1 })])).toEqual([]);
+    expect(steps([at(-3600, "saved", { size: 1 }), at(0, "page_view")])).toEqual([]);
+    expect(steps([])).toEqual([]);
+  });
+
+  it("knows from verbose events that the visit went on", () => {
+    const events = [at(-3000, "saved", { size: 1 }), at(-1500, "click"), at(0, "click")];
+    expect(steps(events)).toEqual([["Saved: 1 mm", ["-3000"]]]);
   });
 });

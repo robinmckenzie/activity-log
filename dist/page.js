@@ -68,6 +68,12 @@ a{color:inherit}
 .visit time{flex:none;color:#57606a;font-variant-numeric:tabular-nums}
 @media(max-width:700px){body{margin:16px}section{width:auto;overflow-x:auto}.bar,th{position:static}}
 `;
+/** Added only when events are highlighted. */
+const HIGHLIGHT_CSS = `
+tr.highlight td{background:#ffe14d;color:#1b1f24;font-weight:600;border-color:#8a6d00}
+tr.highlight>:first-child{box-shadow:inset 5px 0 #8a6d00;padding-left:13px}
+#highlight{scroll-margin-top:${BAR_PX + 76}px}
+`;
 function escapeHtml(text) {
     return String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
@@ -155,6 +161,15 @@ function bar(title, verbose) {
         : '<a class=button href="?verbose=1">Show verbose events</a>';
     return `<div class=bar><h2>${title}</h2>${button}</div>`;
 }
+/** How many events are highlighted. It takes the anchor if there are none to scroll to. */
+function highlightNote(shown, highlight) {
+    const found = shown.filter((e) => highlight.has(e.id)).length;
+    const missing = highlight.size - found;
+    const gone = missing ? ` ${missing} more ${missing === 1 ? "is" : "are"} no longer kept.` : "";
+    if (found)
+        return `<p class=note>Highlighted: ${found}.${gone}</p>`;
+    return "<p class=note id=highlight>The events to highlight are no longer kept.</p>";
+}
 /** `all` holds the verbose events too, which the tables show only with `verbose`. */
 export function renderActivity(all, options) {
     const { app, env, kinds, home, me, verbose = false, excluded = false } = options;
@@ -163,12 +178,13 @@ export function renderActivity(all, options) {
     const counted = Object.keys(kinds)
         .filter((type) => kinds[type].level !== "verbose")
         .sort((a, b) => Number(kinds[a].level === "error") - Number(kinds[b].level === "error"));
+    const highlight = options.highlight && new Set(options.highlight);
     const verboseCount = events.filter((e) => e.level === "verbose").length;
     const title = `${escapeHtml(app)} activity`;
     const out = [
         "<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=robots content=noindex>",
         "<meta name=viewport content='width=device-width,initial-scale=1'>",
-        `<title>${title}</title><style>${CSS}</style></head><body>`,
+        `<title>${title}</title><style>${CSS}${highlight ? HIGHLIGHT_CSS : ""}</style></head><body>`,
         `<h1>${title} (${escapeHtml(env)})</h1>`,
         story(visitsOf(all, kinds), me),
         "<section><h2>Recording</h2>",
@@ -200,10 +216,15 @@ export function renderActivity(all, options) {
             .join(" ");
         out.push(`<tr id="b-${escapeHtml(row.browser)}" class="${classes}">${browserCell(row.browser, me, "e")}`, `<td>${when(row.first)}</td><td>${when(row.latest)}</td>`, counted.map((type) => `<td class=n>${row.types.get(type) ?? 0}</td>`).join(""), verbose ? `<td class=n>${shown}</td>` : "", `<td>${row.phone ? "Yes" : "-"}</td><td>${escapeHtml([...row.places].sort().join(", ") || "-")}</td></tr>`);
     }
-    out.push(`</table></section><section>${bar("Latest events", verbose)}<table><tr><th>Time (UTC)</th>`, "<th>Event</th><th>Browser</th><th>Detail</th><th>Phone</th><th>Where</th><th>Version</th></tr>");
-    const latest = events.slice(verbose ? -(500 + VERBOSE_SHOWN) : -500).reverse();
+    const recent = events.slice(verbose ? -(500 + VERBOSE_SHOWN) : -500);
+    const shown = new Set(recent);
+    const latest = highlight
+        ? all.filter((e) => shown.has(e) || highlight.has(e.id)).reverse()
+        : recent.reverse();
+    out.push(`</table></section><section>${bar("Latest events", verbose)}`, highlight ? highlightNote(latest, highlight) : "", "<table><tr><th>Time (UTC)</th>", "<th>Event</th><th>Browser</th><th>Detail</th><th>Phone</th><th>Where</th><th>Version</th></tr>");
     const seen = new Set();
     const colours = sessionColours(latest);
+    const newest = highlight && latest.find((e) => highlight.has(e.id));
     latest.forEach((e, i) => {
         const next = latest[i + 1];
         const lastOfDay = next && next.ts.slice(0, 10) !== e.ts.slice(0, 10);
@@ -212,6 +233,7 @@ export function renderActivity(all, options) {
             home && where(e) === home ? "home" : "",
             lastOfDay ? "day-end" : "",
             e.level ?? "",
+            highlight?.has(e.id) ? "highlight" : "",
         ]
             .filter(Boolean)
             .join(" ");
@@ -219,7 +241,7 @@ export function renderActivity(all, options) {
         seen.add(e.browser);
         // An event stored by an earlier version of the site may be of a type it no longer has.
         const kind = Object.hasOwn(kinds, e.type) ? kinds[e.type] : undefined;
-        out.push(`<tr${id} class="${classes}"><td>${when(e.ts)}</td><td>${escapeHtml(kind?.label ?? e.type)}</td>`, `${browserCell(e.browser, me, "b")}<td>${escapeHtml(kind?.describe?.(e))}${stack(e)}</td>`, `<td>${e.phone ? "Yes" : ""}</td><td>${escapeHtml(where(e))}</td><td>${escapeHtml(e.version)}</td></tr>`);
+        out.push(`<tr${id} class="${classes}"><td${e === newest ? " id=highlight" : ""}>${when(e.ts)}</td><td>${escapeHtml(kind?.label ?? e.type)}</td>`, `${browserCell(e.browser, me, "b")}<td>${escapeHtml(kind?.describe?.(e))}${stack(e)}</td>`, `<td>${e.phone ? "Yes" : ""}</td><td>${escapeHtml(where(e))}</td><td>${escapeHtml(e.version)}</td></tr>`);
     });
     out.push("</table></section></body></html>");
     return out.join("");

@@ -11,6 +11,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Redis } from "@upstash/redis";
 import { BUILT_IN } from "./events.js";
 import { renderActivity, VERBOSE_SHOWN } from "./page.js";
+import { stepsOfVisit } from "./story.js";
 import { line } from "./text.js";
 export { line } from "./text.js";
 export const RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
@@ -19,6 +20,7 @@ export const BROWSER_COOKIE = "activity_browser";
 /** Set only from the private activity page, for that host and browser. */
 export const EXCLUDE_COOKIE = "activity_excluded";
 const BROWSER_ID = /^[A-Za-z0-9_-]{16,40}$/;
+const EVENT_ID = /^\d{8}T\d{9}Z-[0-9a-f]{8}$/;
 const VERSION = /^[\w.-]{1,20}$/;
 const MAX_BODY = 2000;
 /** A batch of 100 events of about 150 characters each, with room to spare. */
@@ -161,6 +163,16 @@ export function createActivityLog(config) {
         });
         return verbose ? events.sort((a, b) => a.ts.localeCompare(b.ts)) : events;
     }
+    /**
+     * What the browser that sent this request did earlier in its visit: the newest `most` steps,
+     * oldest first. None if it cannot be told from others, as when it blocks cookies.
+     */
+    async function recentSteps(request, most) {
+        const browser = browserOf(request.headers);
+        if (browser === "none")
+            return [];
+        return stepsOfVisit(await readEvents(true), kinds, browser, most);
+    }
     /** POST /api/event. Always answers 204: a failure here must not trouble the page. */
     async function collect(request) {
         try {
@@ -173,7 +185,10 @@ export function createActivityLog(config) {
     }
     const notFound = () => new Response("Not found", { status: 404, headers: PRIVATE });
     const allowed = (url) => same(url.searchParams.get("token") ?? "", viewToken());
-    /** GET /api/activity?token=... : the private page. */
+    /**
+     * GET /api/activity?token=... : the private page. With `highlight`, the ids of events separated by
+     * commas, those events stand out in the table, and #highlight is the newest of them.
+     */
     async function view(request) {
         const url = new URL(request.url);
         if (!allowed(url))
@@ -189,6 +204,10 @@ export function createActivityLog(config) {
             verbose,
             excluded: excluded(request.headers),
             recording: store() !== null,
+            highlight: url.searchParams
+                .get("highlight")
+                ?.split(",")
+                .filter((id) => EVENT_ID.test(id)),
         });
         return new Response(html, {
             headers: { ...PRIVATE, "Content-Type": "text/html; charset=utf-8" },
@@ -220,7 +239,7 @@ export function createActivityLog(config) {
             },
         });
     }
-    return { collect, view, preferences, readEvents };
+    return { collect, view, preferences, readEvents, recentSteps, store };
 }
 /**
  * The private page's token, from ACTIVITY_VIEW_TOKEN. Missing or short, a random value nobody

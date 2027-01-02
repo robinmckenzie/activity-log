@@ -45,6 +45,42 @@ describe("the sender", () => {
     expect(sent()).toEqual([{ type: "zoomed", zoom: 3 }]);
   });
 
+  it("sends all that is waiting when asked, and waits for it to arrive", async () => {
+    let arrive = () => {};
+    post.mockReturnValue(new Promise<void>((resolve) => (arrive = resolve)));
+    const client = createActivityClient();
+    client.reportSettled("zoomed", { zoom: 2 });
+    client.queue("click", { target: "button: Save" });
+    const done = vi.fn();
+    const waiting = client.sendWaiting().then(done);
+    expect(sent().map(({ type }) => type)).toEqual(["zoomed", "batch"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).not.toHaveBeenCalled();
+    arrive();
+    await waiting;
+    vi.advanceTimersByTime(5000);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not wait for ever on reports that fail", async () => {
+    post.mockRejectedValue(new Error("offline"));
+    const client = createActivityClient();
+    client.report("saved");
+    await client.sendWaiting();
+  });
+
+  it("reports nothing typed in an unread box", () => {
+    createActivityClient({ describe: () => "textarea", unread: ".private" }).watch();
+    const box = { tagName: "TEXTAREA", value: "Secret", closest: () => ({}) };
+    for (const type of ["focusin", "keydown", "input", "change"]) {
+      const event = Object.assign(new Event(type), { key: "S" });
+      Object.defineProperty(event, "target", { value: box });
+      target.dispatchEvent(event);
+    }
+    vi.advanceTimersByTime(5000);
+    expect(sent()).toEqual([]);
+  });
+
   it("batches clicks, named by the site's describer, and page errors", () => {
     const client = createActivityClient({ describe: () => "button: Named by the site" });
     client.watch();

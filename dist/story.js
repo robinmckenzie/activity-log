@@ -54,9 +54,9 @@ function stepFor(typed, done) {
         return nearest;
     return done.find((event) => gap(event) >= 0 && gap(event) <= STEP_MS);
 }
-function tell(events, kinds) {
+/** What the story tells, apart from typing: successive events of one type make one step. */
+function stepsIn(events, kinds) {
     const steps = [];
-    const stepOf = new Map();
     for (const event of events) {
         if (sentence([event], kinds) === undefined)
             continue;
@@ -66,8 +66,12 @@ function tell(events, kinds) {
             steps.push(step);
         }
         step.run.push(event);
-        stepOf.set(event, step);
     }
+    return steps;
+}
+function tell(events, kinds) {
+    const steps = stepsIn(events, kinds);
+    const stepOf = new Map(steps.flatMap((step) => step.run.map((event) => [event, step])));
     const lines = [];
     const done = [...stepOf.keys()].filter((event) => event.level !== "error");
     for (const event of events.filter(({ type }) => type === "typed")) {
@@ -89,6 +93,23 @@ function tell(events, kinds) {
         lines.push({ ts: run[0].ts, text: sentence(run, kinds) + note });
     }
     return lines.sort((a, b) => a.ts.localeCompare(b.ts));
+}
+/**
+ * The newest steps of the visit a browser is on, oldest first. None if it has been quiet for longer
+ * than a visit's gap. Verbose events only show that the visit went on.
+ */
+export function stepsOfVisit(events, kinds, browser, most, now = Date.now()) {
+    const visit = split(events.filter((event) => event.browser === browser)).at(-1);
+    if (!visit || now - time(visit.at(-1)) > VISIT_GAP_MS)
+        return [];
+    const ordinary = visit.filter(({ level }) => level !== "verbose");
+    return stepsIn(ordinary, kinds)
+        .slice(-most)
+        .map(({ run }) => ({
+        ts: run[0].ts,
+        text: sentence(run, kinds),
+        ids: run.map(({ id }) => id),
+    }));
 }
 /** Every visit with its story, latest first. */
 export function visitsOf(events, kinds, now = Date.now()) {

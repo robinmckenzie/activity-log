@@ -77,9 +77,9 @@ function stepFor(typed: ActivityEvent, done: ActivityEvent[]): ActivityEvent | u
   return done.find((event) => gap(event) >= 0 && gap(event) <= STEP_MS);
 }
 
-function tell(events: ActivityEvent[], kinds: Kinds): Line[] {
+/** What the story tells, apart from typing: successive events of one type make one step. */
+function stepsIn(events: ActivityEvent[], kinds: Kinds): Step[] {
   const steps: Step[] = [];
-  const stepOf = new Map<ActivityEvent, Step>();
   for (const event of events) {
     if (sentence([event], kinds) === undefined) continue;
     let step = steps.at(-1);
@@ -88,8 +88,13 @@ function tell(events: ActivityEvent[], kinds: Kinds): Line[] {
       steps.push(step);
     }
     step.run.push(event);
-    stepOf.set(event, step);
   }
+  return steps;
+}
+
+function tell(events: ActivityEvent[], kinds: Kinds): Line[] {
+  const steps = stepsIn(events, kinds);
+  const stepOf = new Map(steps.flatMap((step) => step.run.map((event) => [event, step] as const)));
   const lines: Line[] = [];
   const done = [...stepOf.keys()].filter((event) => event.level !== "error");
   for (const event of events.filter(({ type }) => type === "typed")) {
@@ -108,6 +113,34 @@ function tell(events: ActivityEvent[], kinds: Kinds): Line[] {
     lines.push({ ts: run[0]!.ts, text: sentence(run, kinds) + note });
   }
   return lines.sort((a, b) => a.ts.localeCompare(b.ts));
+}
+
+export interface StepTaken extends Line {
+  /** The ids of the events it tells. */
+  ids: string[];
+}
+
+/**
+ * The newest steps of the visit a browser is on, oldest first. None if it has been quiet for longer
+ * than a visit's gap. Verbose events only show that the visit went on.
+ */
+export function stepsOfVisit(
+  events: ActivityEvent[],
+  kinds: Kinds,
+  browser: string,
+  most: number,
+  now = Date.now(),
+): StepTaken[] {
+  const visit = split(events.filter((event) => event.browser === browser)).at(-1);
+  if (!visit || now - time(visit.at(-1)!) > VISIT_GAP_MS) return [];
+  const ordinary = visit.filter(({ level }) => level !== "verbose");
+  return stepsIn(ordinary, kinds)
+    .slice(-most)
+    .map(({ run }) => ({
+      ts: run[0]!.ts,
+      text: sentence(run, kinds)!,
+      ids: run.map(({ id }) => id),
+    }));
 }
 
 /** Every visit with its story, latest first. */

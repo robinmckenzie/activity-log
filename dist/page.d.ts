@@ -16,6 +16,8 @@ export interface PageOptions {
     verbose?: boolean;
     excluded?: boolean;
     recording?: boolean;
+    /** The ids of events to highlight, which are shown however old or verbose. */
+    highlight?: string[];
 }
 /** `all` holds the verbose events too, which the tables show only with `verbose`. */
 export declare function renderActivity(all: ActivityEvent[], options: PageOptions): string;
